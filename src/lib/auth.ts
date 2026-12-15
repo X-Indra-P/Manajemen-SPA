@@ -23,6 +23,7 @@ export async function createSession(userId: number) {
   jar.set(SESSION_COOKIE, `${payload}.${sign(payload)}`, {
     httpOnly: true,
     sameSite: "lax",
+    secure: Boolean(process.env.VERCEL),
     path: "/",
     maxAge: MAX_AGE,
   });

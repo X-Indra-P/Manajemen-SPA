@@ -1,5 +1,6 @@
 import { DatabaseSync, type SQLInputValue } from "node:sqlite";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { seedSampleData, seedUsers } from "./seed";
 
@@ -116,12 +117,34 @@ CREATE INDEX IF NOT EXISTS idx_bonus_period ON therapist_bonuses(period_month, t
 
 const g = globalThis as unknown as { __spaDb?: DatabaseSync };
 
+function resolveDbDir(): string {
+  if (process.env.SPA_DB_DIR) {
+    fs.mkdirSync(process.env.SPA_DB_DIR, { recursive: true });
+    return process.env.SPA_DB_DIR;
+  }
+  if (process.env.VERCEL) {
+    const tmpDir = path.join(os.tmpdir(), "spa-data");
+    fs.mkdirSync(tmpDir, { recursive: true });
+    return tmpDir;
+  }
+  try {
+    const localDir = path.join(process.cwd(), "data");
+    fs.mkdirSync(localDir, { recursive: true });
+    fs.accessSync(localDir, fs.constants.W_OK);
+    return localDir;
+  } catch {
+    const tmpDir = path.join(os.tmpdir(), "spa-data");
+    fs.mkdirSync(tmpDir, { recursive: true });
+    return tmpDir;
+  }
+}
+
 export function getDb(): DatabaseSync {
   if (!g.__spaDb) {
-    const dir = path.join(process.cwd(), "data");
-    fs.mkdirSync(dir, { recursive: true });
+    const dir = resolveDbDir();
     const db = new DatabaseSync(path.join(dir, "spa-management.sqlite"));
-    db.exec("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;");
+    const journalMode = process.env.VERCEL ? "DELETE" : "WAL";
+    db.exec(`PRAGMA journal_mode = ${journalMode}; PRAGMA foreign_keys = ON; PRAGMA busy_timeout = 5000;`);
     db.exec(SCHEMA);
     const hasDuplicateDraft = db
       .prepare(
